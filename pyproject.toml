@@ -46,6 +46,9 @@ dev = [
     "pytest-asyncio>=0.21.0",
     "ruff>=0.1.0",
 ]
+tts = ["edge-tts>=6.1.0"]
+voice = ["sounddevice>=0.4.6", "webrtcvad>=2.0.10", "pydub>=0.25.1"]
+amadeus = ["edge-tts>=6.1.0", "sounddevice>=0.4.6", "webrtcvad>=2.0.10", "pydub>=0.25.1"]
 
 [project.scripts]
 nanobot = "nanobot.cli.commands:app"
@@ -66,6 +69,8 @@ include = [
     "nanobot/**/*.py",
     "nanobot/skills/**/*.md",
     "nanobot/skills/**/*.sh",
+    "nanobot/skills/**/*.txt",
+    "nanobot/skills/**/*.wav",
 ]
 
 [tool.hatch.build.targets.sdist]

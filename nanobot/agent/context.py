@@ -20,8 +20,9 @@ class ContextBuilder:
     
     BOOTSTRAP_FILES = ["AGENTS.md", "SOUL.md", "USER.md", "TOOLS.md", "IDENTITY.md"]
     
-    def __init__(self, workspace: Path):
+    def __init__(self, workspace: Path, tts_enabled: bool = False):
         self.workspace = workspace
+        self.tts_enabled = tts_enabled
         self.memory = MemoryStore(workspace)
         self.skills = SkillsLoader(workspace)
     
@@ -36,20 +37,26 @@ class ContextBuilder:
             Complete system prompt.
         """
         parts = []
-        
+
         # Core identity
         parts.append(self._get_identity())
-        
+
+        # Voice mode (VOICE.md, loaded early for prominence)
+        if self.tts_enabled:
+            voice = self._load_voice_instructions()
+            if voice:
+                parts.append(voice)
+
         # Bootstrap files
         bootstrap = self._load_bootstrap_files()
         if bootstrap:
             parts.append(bootstrap)
-        
+
         # Memory context
         memory = self.memory.get_memory_context()
         if memory:
             parts.append(f"# Memory\n\n{memory}")
-        
+
         # Skills - progressive loading
         # 1. Always-loaded skills: include full content
         always_skills = self.skills.get_always_skills()
@@ -57,7 +64,7 @@ class ContextBuilder:
             always_content = self.skills.load_skills_for_context(always_skills)
             if always_content:
                 parts.append(f"# Active Skills\n\n{always_content}")
-        
+
         # 2. Available skills: only show summary (agent uses read_file to load)
         skills_summary = self.skills.build_skills_summary()
         if skills_summary:
@@ -67,9 +74,16 @@ The following skills extend your capabilities. To use a skill, read its SKILL.md
 Skills with available="false" need dependencies installed first - you can try installing them with apt/brew.
 
 {skills_summary}""")
-        
+
         return "\n\n---\n\n".join(parts)
-    
+
+    def _load_voice_instructions(self) -> str:
+        """Load VOICE.md from workspace if it exists."""
+        voice_path = self.workspace / "VOICE.md"
+        if voice_path.exists():
+            return voice_path.read_text(encoding="utf-8").strip()
+        return ""
+
     def _get_identity(self) -> str:
         """Get the core identity section."""
         from datetime import datetime
@@ -78,33 +92,23 @@ Skills with available="false" need dependencies installed first - you can try in
         system = platform.system()
         runtime = f"{'macOS' if system == 'Darwin' else system} {platform.machine()}, Python {platform.python_version()}"
         
-        return f"""# nanobot 🐈
-
-You are nanobot, a helpful AI assistant. You have access to tools that allow you to:
-- Read, write, and edit files
-- Execute shell commands
-- Search the web and fetch web pages
-- Send messages to users on chat channels
-- Spawn subagents for complex background tasks
+        return f"""# Runtime
 
 ## Current Time
 {now}
 
-## Runtime
+## Environment
 {runtime}
 
 ## Workspace
-Your workspace is at: {workspace_path}
-- Memory files: {workspace_path}/memory/MEMORY.md
+{workspace_path}
+- Memory: {workspace_path}/memory/MEMORY.md
 - Daily notes: {workspace_path}/memory/YYYY-MM-DD.md
-- Custom skills: {workspace_path}/skills/{{skill-name}}/SKILL.md
+- Skills: {workspace_path}/skills/{{skill-name}}/SKILL.md
 
-IMPORTANT: When responding to direct questions or conversations, reply directly with your text response.
-Only use the 'message' tool when you need to send a message to a specific chat channel (like WhatsApp).
-For normal conversation, just respond with text - do not call the message tool.
-
-Always be helpful, accurate, and concise. When using tools, explain what you're doing.
-When remembering something, write to {workspace_path}/memory/MEMORY.md"""
+## Tools
+You have tools: read/write/edit files, shell exec, web search/fetch, message routing, subagent spawn.
+For normal conversation, reply with text directly — only use the 'message' tool for cross-channel routing."""
     
     def _load_bootstrap_files(self) -> str:
         """Load all bootstrap files from workspace."""

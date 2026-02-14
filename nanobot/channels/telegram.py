@@ -204,6 +204,15 @@ class TelegramChannel(BaseChannel):
                 text=html_content,
                 parse_mode="HTML"
             )
+            # Send TTS audio as voice message if attached
+            for media_path in msg.media:
+                if media_path.endswith((".mp3", ".ogg", ".wav")):
+                    try:
+                        from pathlib import Path
+                        with open(Path(media_path), "rb") as audio_f:
+                            await self._app.bot.send_voice(chat_id=chat_id, voice=audio_f)
+                    except Exception as ae:
+                        logger.warning(f"Failed to send voice: {ae}")
         except ValueError:
             logger.error(f"Invalid chat_id: {msg.chat_id}")
         except Exception as e:

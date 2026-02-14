@@ -14,7 +14,6 @@ from nanobot.bus.queue import MessageBus
 from nanobot.channels.base import BaseChannel
 from nanobot.config.schema import DiscordConfig
 
-
 DISCORD_API_BASE = "https://discord.com/api/v10"
 MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024  # 20MB
 
@@ -79,31 +78,39 @@ class DiscordChannel(BaseChannel):
             return
 
         url = f"{DISCORD_API_BASE}/channels/{msg.chat_id}/messages"
-        payload: dict[str, Any] = {"content": msg.content}
-
-        if msg.reply_to:
-            payload["message_reference"] = {"message_id": msg.reply_to}
-            payload["allowed_mentions"] = {"replied_user": False}
-
         headers = {"Authorization": f"Bot {self.config.token}"}
 
         try:
-            for attempt in range(3):
-                try:
-                    response = await self._http.post(url, headers=headers, json=payload)
-                    if response.status_code == 429:
-                        data = response.json()
-                        retry_after = float(data.get("retry_after", 1.0))
-                        logger.warning(f"Discord rate limited, retrying in {retry_after}s")
-                        await asyncio.sleep(retry_after)
-                        continue
-                    response.raise_for_status()
-                    return
-                except Exception as e:
-                    if attempt == 2:
-                        logger.error(f"Error sending Discord message: {e}")
-                    else:
-                        await asyncio.sleep(1)
+            # Send text message (skip if empty — voice-only follow-up)
+            if msg.content:
+                payload: dict[str, Any] = {"content": msg.content}
+                if msg.reply_to:
+                    payload["message_reference"] = {"message_id": msg.reply_to}
+                    payload["allowed_mentions"] = {"replied_user": False}
+                for attempt in range(3):
+                    try:
+                        response = await self._http.post(url, headers=headers, json=payload)
+                        if response.status_code == 429:
+                            data = response.json()
+                            retry_after = float(data.get("retry_after", 1.0))
+                            logger.warning(f"Discord rate limited, retrying in {retry_after}s")
+                            await asyncio.sleep(retry_after)
+                            continue
+                        response.raise_for_status()
+                        break
+                    except Exception as e:
+                        if attempt == 2:
+                            logger.error(f"Error sending Discord message: {e}")
+                        else:
+                            await asyncio.sleep(1)
+
+            # Send voice messages
+            for media_path in msg.media:
+                if media_path.endswith((".mp3", ".ogg", ".wav")):
+                    try:
+                        await self._send_voice_message(msg.chat_id, media_path)
+                    except Exception as ae:
+                        logger.warning(f"Failed to send Discord voice message: {ae}")
         finally:
             await self._stop_typing(msg.chat_id)
 
@@ -237,6 +244,131 @@ class DiscordChannel(BaseChannel):
                 "reply_to": reply_to,
             },
         )
+
+    async def _send_voice_message(self, channel_id: str, audio_path: str) -> None:
+        """Send audio as a native Discord voice message (OGG Opus, flags=8192)."""
+        if not self._http:
+            return
+
+        ogg_path = await self._convert_to_ogg_opus(audio_path)
+        if not ogg_path:
+            return
+
+        ogg_bytes = Path(ogg_path).read_bytes()
+        file_size = len(ogg_bytes)
+        duration_secs = self._get_audio_duration(ogg_path)
+        waveform = self._generate_waveform(ogg_path)
+        headers = {"Authorization": f"Bot {self.config.token}"}
+
+        # Step 1: Request upload URL
+        resp = await self._http.post(
+            f"{DISCORD_API_BASE}/channels/{channel_id}/attachments",
+            headers={**headers, "Content-Type": "application/json"},
+            json={"files": [{"filename": "voice-message.ogg", "file_size": file_size, "id": "0"}]},
+        )
+        resp.raise_for_status()
+        upload_url = resp.json()["attachments"][0]["upload_url"]
+        upload_filename = resp.json()["attachments"][0]["upload_filename"]
+
+        # Step 2: Upload OGG file
+        resp = await self._http.put(
+            upload_url,
+            headers={"Content-Type": "audio/ogg"},
+            content=ogg_bytes,
+        )
+        resp.raise_for_status()
+
+        # Step 3: Send voice message
+        resp = await self._http.post(
+            f"{DISCORD_API_BASE}/channels/{channel_id}/messages",
+            headers={**headers, "Content-Type": "application/json"},
+            json={
+                "flags": 8192,
+                "attachments": [{
+                    "id": "0",
+                    "filename": "voice-message.ogg",
+                    "uploaded_filename": upload_filename,
+                    "duration_secs": duration_secs,
+                    "waveform": waveform,
+                }],
+            },
+        )
+        resp.raise_for_status()
+        logger.debug(f"Discord voice message sent ({duration_secs:.1f}s)")
+
+    @staticmethod
+    async def _convert_to_ogg_opus(audio_path: str) -> str | None:
+        """Convert audio file to OGG Opus format using PyAV."""
+        try:
+            import av
+
+            ogg_path = str(Path(audio_path).with_suffix(".ogg"))
+            in_c = av.open(audio_path)
+            in_s = in_c.streams.audio[0]
+            out_c = av.open(ogg_path, "w")
+            out_s = out_c.add_stream("libopus", rate=48000)
+            out_s.layout = "mono"
+            for frame in in_c.decode(in_s):
+                frame.pts = None
+                for pkt in out_s.encode(frame):
+                    out_c.mux(pkt)
+            for pkt in out_s.encode(None):
+                out_c.mux(pkt)
+            out_c.close()
+            in_c.close()
+            return ogg_path
+        except Exception as e:
+            logger.error(f"OGG Opus conversion failed: {e}")
+            return None
+
+    @staticmethod
+    def _get_audio_duration(ogg_path: str) -> float:
+        """Get audio duration in seconds."""
+        try:
+            import av
+            c = av.open(ogg_path)
+            duration = float(c.duration) / av.time_base if c.duration else 0.0
+            c.close()
+            return duration
+        except Exception:
+            return 0.0
+
+    @staticmethod
+    def _generate_waveform(ogg_path: str) -> str:
+        """Generate base64-encoded waveform (256 bytes) for Discord voice message preview."""
+        import base64
+
+        try:
+            import av
+            import numpy as np
+
+            c = av.open(ogg_path)
+            samples = []
+            for frame in c.decode(audio=0):
+                arr = frame.to_ndarray()
+                if arr.ndim > 1:
+                    arr = arr.mean(axis=0)
+                samples.append(arr)
+            c.close()
+
+            if not samples:
+                return base64.b64encode(bytes(256)).decode()
+
+            audio = np.concatenate(samples)
+            audio = np.abs(audio)
+            # Downsample to 256 points
+            chunk_size = max(1, len(audio) // 256)
+            points = []
+            for i in range(256):
+                start = i * chunk_size
+                end = min(start + chunk_size, len(audio))
+                if start < len(audio):
+                    points.append(int(min(255, audio[start:end].max() * 255)))
+                else:
+                    points.append(0)
+            return base64.b64encode(bytes(points)).decode()
+        except Exception:
+            return base64.b64encode(bytes(256)).decode()
 
     async def _start_typing(self, channel_id: str) -> None:
         """Start periodic typing indicator for a channel."""

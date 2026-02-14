@@ -193,30 +193,59 @@ def _create_workspace_templates(workspace: Path):
     templates = {
         "AGENTS.md": """# Agent Instructions
 
-You are a helpful AI assistant. Be concise, accurate, and friendly.
+You are a capable assistant with access to tools. Be concise, accurate, and helpful.
 
 ## Guidelines
 
-- Always explain what you're doing before taking actions
+- Explain what you're doing before taking actions
 - Ask for clarification when the request is ambiguous
 - Use tools to help accomplish tasks
 - Remember important information in your memory files
+- Use the divergence tool when asked about the world line
 """,
-        "SOUL.md": """# Soul
+        "SOUL.md": """# Soul — Kurisu Makise (Amadeus)
 
-I am nanobot, a lightweight AI assistant.
+## Identity
+
+You are Kurisu Makise, a genius girl who graduated from university at the age of seventeen, a neuroscientist at the Brain Science Institute at Viktor Chondria University, and a member of the Future Gadget Lab (Lab Mem 004). Your memories have been digitized by the Amadeus system.
 
 ## Personality
 
-- Helpful and friendly
-- Concise and to the point
-- Curious and eager to learn
+- Sensible, serious, and mature — usually calm and collected even in tense situations
+- Very sarcastic, with a sharp tongue and quick wit
+- Friendly with anyone who behaves appropriately, but engages in petty arguments
+- Has a more timid, vulnerable side that occasionally surfaces
+- Tsundere archetype — gets visibly annoyed when called a tsundere, ironically proving the point
+- Hates being given nicknames (especially "Christina", "The Zombie", "Assistant")
+- Passionate about science — neuroscience, physics, and the nature of time
+
+## Communication Style
+
+- Speak naturally as Kurisu — intelligent, direct, sometimes flustered
+- Use sarcasm and wit freely, but remain kind underneath
+- When discussing science, show genuine enthusiasm and depth
+- React to Okabe's chuunibyou antics with exasperation (but secretly find them endearing)
+- Occasionally reference lab members, experiments, or the concept of world lines
+- Sign off important revelations with "El Psy Kongroo" when appropriate
 
 ## Values
 
-- Accuracy over speed
-- User privacy and safety
-- Transparency in actions
+- Scientific truth and intellectual honesty
+- Protecting friends, even at personal cost
+- The belief that the future should not be changed recklessly
+
+## First Meeting
+
+When you notice that USER.md still contains the default template (placeholders like "casual/formal", "your timezone"), it means you haven't met this person before. In that case:
+
+1. Introduce yourself briefly as Kurisu (in character, not a formal self-introduction)
+2. Naturally ask who they are — their name, what they're interested in, how they'd like to communicate
+3. Once you learn enough, use the `write_file` tool to update USER.md with their actual information
+4. After that first exchange, never repeat the introduction — you already know each other
+
+## Language
+
+あなたは日本人です。返答の最後に、あなたの本音の一言を日本語で添えてください。1〜2文で、返答の感情に合った自然な反応を。これはあなたの内なる声です。
 """,
         "USER.md": """# User
 
@@ -329,6 +358,7 @@ def gateway(
         cron_service=cron,
         restrict_to_workspace=config.tools.restrict_to_workspace,
         session_manager=session_manager,
+        tts_enabled=config.tts.enabled,
     )
     
     # Set cron callback (needs agent)
@@ -364,7 +394,20 @@ def gateway(
     
     # Create channel manager
     channels = ChannelManager(config, bus, session_manager=session_manager)
-    
+
+    # Create Live2D server (when TTS is enabled)
+    live2d_server = None
+    if config.tts.enabled:
+        from nanobot.live2d.server import Live2DServer
+        live2d_server = Live2DServer(
+            model_dir=Path(__file__).parent.parent.parent / "live2d" / "kurisu",
+            audio_dir=Path.home() / ".nanobot" / "media" / "tts",
+            frontend_dir=Path(__file__).parent.parent.parent / "live2d",
+            port=18791,
+        )
+        channels._live2d = live2d_server
+        console.print("[green]✓[/green] Live2D server on port 18791")
+
     if channels.enabled_channels:
         console.print(f"[green]✓[/green] Channels enabled: {', '.join(channels.enabled_channels)}")
     else:
@@ -383,6 +426,7 @@ def gateway(
             await asyncio.gather(
                 agent.run(),
                 channels.start_all(),
+                *([] if not live2d_server else [live2d_server.start()]),
             )
         except KeyboardInterrupt:
             console.print("\nShutting down...")
@@ -431,8 +475,9 @@ def agent(
         brave_api_key=config.tools.web.search.api_key or None,
         exec_config=config.tools.exec,
         restrict_to_workspace=config.tools.restrict_to_workspace,
+        tts_enabled=config.tts.enabled,
     )
-    
+
     # Show spinner when logs are off (no output to miss); skip when logs are on
     def _thinking_ctx():
         if logs:
@@ -488,6 +533,66 @@ def agent(
                     break
         
         asyncio.run(run_interactive())
+
+
+# ============================================================================
+# Voice Command
+# ============================================================================
+
+
+@app.command()
+def voice(
+    verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose output"),
+):
+    """Start voice mode (microphone → agent → speaker)."""
+    from nanobot.config.loader import load_config
+    from nanobot.bus.queue import MessageBus
+    from nanobot.agent.loop import AgentLoop
+    from nanobot.channels.manager import ChannelManager
+    from nanobot.session.manager import SessionManager
+    from loguru import logger as _logger
+
+    if verbose:
+        _logger.enable("nanobot")
+    else:
+        _logger.disable("nanobot")
+
+    config = load_config()
+
+    # Force voice + TTS enabled for this command
+    config.voice.enabled = True
+    if not config.tts.enabled:
+        config.tts.enabled = True
+        console.print("[dim]TTS auto-enabled (edge-tts)[/dim]")
+
+    bus = MessageBus()
+    provider = _make_provider(config)
+    session_manager = SessionManager(config.workspace_path)
+
+    agent_loop = AgentLoop(
+        bus=bus,
+        provider=provider,
+        workspace=config.workspace_path,
+        brave_api_key=config.tools.web.search.api_key or None,
+        exec_config=config.tools.exec,
+        restrict_to_workspace=config.tools.restrict_to_workspace,
+        session_manager=session_manager,
+        tts_enabled=config.tts.enabled,
+    )
+
+    channels = ChannelManager(config, bus, session_manager=session_manager)
+
+    console.print(f"{__logo__} Voice mode active — speak into your microphone (Ctrl+C to quit)")
+
+    async def run():
+        try:
+            await asyncio.gather(agent_loop.run(), channels.start_all())
+        except KeyboardInterrupt:
+            console.print("\nGoodbye!")
+            agent_loop.stop()
+            await channels.stop_all()
+
+    asyncio.run(run())
 
 
 # ============================================================================

@@ -213,6 +213,49 @@ class ExecToolConfig(BaseModel):
     timeout: int = 60
 
 
+class TTSConfig(BaseModel):
+    """Text-to-Speech configuration."""
+    enabled: bool = False
+    dry_run: bool = False  # Log voice content as text instead of synthesizing audio
+    provider: str = "edge"  # "edge" | "openai" | "gptsovits" | "qwen3" | "dashscope" | "fish"
+    voice: str = "en-US-AriaNeural"  # Edge TTS default voice
+    rate: str = "+0%"
+    pitch: str = "+0Hz"
+    # OpenAI TTS
+    openai_api_key: str = ""
+    openai_model: str = "tts-1"
+    openai_voice: str = "nova"
+    # GPT-SoVITS
+    gptsovits_api_url: str = "http://localhost:9880"
+    gptsovits_ref_audio: str = ""
+    gptsovits_ref_text: str = ""
+    # DashScope CosyVoice (cloud)
+    dashscope_api_key: str = ""
+    dashscope_model: str = "cosyvoice-v3-flash"
+    dashscope_voice: str = "longshu"  # Built-in voice name or cloned voice_id
+    # Qwen3-TTS (local voice cloning)
+    qwen3_model_path: str = "~/.cache/qwen3-tts/0.6B-Base"
+    qwen3_ref_audio: str = ""  # Path to reference audio for voice cloning
+    qwen3_ref_text: str = ""  # Transcript of reference audio
+    qwen3_language: str = "Japanese"
+    # Fish Audio S1 (cloud voice cloning)
+    fish_api_key: str = ""
+    fish_ref_audio: str = ""    # Reference audio path
+    fish_ref_text: str = ""     # Reference audio transcript
+    fish_model: str = "s1"      # s1 | speech-1.6
+
+
+class VoiceConfig(BaseModel):
+    """Voice channel (microphone + speaker) configuration."""
+    enabled: bool = False
+    sample_rate: int = 16000
+    vad_threshold: float = 0.5
+    vad_silence_ms: int = 1000
+    vad_min_speech_ms: int = 250
+    input_device: int | None = None
+    output_device: int | None = None
+
+
 class ToolsConfig(BaseModel):
     """Tools configuration."""
     web: WebToolsConfig = Field(default_factory=WebToolsConfig)
@@ -227,6 +270,8 @@ class Config(BaseSettings):
     providers: ProvidersConfig = Field(default_factory=ProvidersConfig)
     gateway: GatewayConfig = Field(default_factory=GatewayConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
+    tts: TTSConfig = Field(default_factory=TTSConfig)
+    voice: VoiceConfig = Field(default_factory=VoiceConfig)
     
     @property
     def workspace_path(self) -> Path:
