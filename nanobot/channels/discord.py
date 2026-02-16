@@ -104,6 +104,23 @@ class DiscordChannel(BaseChannel):
                         else:
                             await asyncio.sleep(1)
 
+            # Send image attachments (stickers, etc.)
+            for media_path in msg.media:
+                if media_path.endswith((".webp", ".png", ".jpg", ".jpeg", ".gif")):
+                    try:
+                        img = Path(media_path)
+                        ext = img.suffix.lstrip(".")
+                        mime = {"webp": "image/webp", "png": "image/png",
+                                "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                                "gif": "image/gif"}.get(ext, "application/octet-stream")
+                        files = {"files[0]": (img.name, img.read_bytes(), mime)}
+                        await self._http.post(
+                            url, headers=headers, data={"payload_json": "{}"},
+                            files=files,
+                        )
+                    except Exception as ie:
+                        logger.warning(f"Failed to send Discord image: {ie}")
+
             # Send voice messages
             for media_path in msg.media:
                 if media_path.endswith((".mp3", ".ogg", ".wav")):

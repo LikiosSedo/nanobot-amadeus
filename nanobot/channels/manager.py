@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import re
 import uuid
 from pathlib import Path
@@ -20,6 +21,36 @@ if TYPE_CHECKING:
     from nanobot.live2d.server import Live2DServer
     from nanobot.providers.tts import TTSProvider
     from nanobot.session.manager import SessionManager
+
+_STICKER_DIR = Path(__file__).resolve().parent.parent / "skills" / "steins-gate" / "stickers"
+
+_EMOTION_ALIASES: dict[str, str] = {
+    "excited": "happy",
+    "cheerful": "happy",
+    "joyful": "happy",
+    "embarrassed": "shy",
+    "flustered": "shy",
+    "bashful": "shy",
+    "annoyed": "angry",
+    "irritated": "angry",
+    "frustrated": "angry",
+    "melancholy": "sad",
+    "lonely": "sad",
+    "upset": "sad",
+    "shocked": "surprised",
+    "astonished": "surprised",
+    "curious": "thinking",
+    "confused": "thinking",
+    "pondering": "thinking",
+    "playful": "teasing",
+    "mischievous": "teasing",
+    "smug": "teasing",
+    "calm": "neutral",
+    "gentle": "neutral",
+    "serious": "neutral",
+    "warm": "happy",
+    "tender": "shy",
+}
 
 _TRANSLATE_PROMPT = """\
 将以下文本翻译成中文。保持角色语气和风格不变,只翻译语言。直接输出翻译结果,不要任何解释。
@@ -67,6 +98,26 @@ class ChannelManager:
             logger.info(f"TTS enabled (provider: {self._tts.name})")
             tts_dir = Path.home() / ".nanobot" / "media" / "tts"
             tts_dir.mkdir(parents=True, exist_ok=True)
+
+    _last_sticker: dict[str, str] = {}  # emotion -> last picked path
+
+    @classmethod
+    def _pick_sticker(cls, emotion: str) -> str | None:
+        """Pick a random sticker for the given emotion, avoiding repeats."""
+        key = emotion.lower().strip()
+        key = _EMOTION_ALIASES.get(key, key)
+        folder = _STICKER_DIR / key
+        if not folder.is_dir():
+            return None
+        stickers = list(folder.glob("*.webp"))
+        if not stickers:
+            return None
+        last = cls._last_sticker.get(key)
+        if len(stickers) > 1 and last:
+            stickers = [s for s in stickers if str(s) != last]
+        pick = str(random.choice(stickers))
+        cls._last_sticker[key] = pick
+        return pick
 
     @staticmethod
     def _parse_voice_tags(content: str) -> tuple[str, str, str] | None:
@@ -130,6 +181,9 @@ class ChannelManager:
         """Synthesize voice text to audio file. Returns file path or None."""
         if not self._tts or not voice_text:
             return None
+        # Add trailing ～ for natural speech ending (avoid abrupt cutoff)
+        if voice_text and not voice_text.rstrip().endswith(("～", "〜", "ー", "…", "。")):
+            voice_text = voice_text.rstrip() + "～"
         tts_dir = Path.home() / ".nanobot" / "media" / "tts"
         output_path = tts_dir / f"{uuid.uuid4().hex}.mp3"
         result = await self._tts.synthesize(voice_text, output_path)
@@ -341,6 +395,22 @@ class ChannelManager:
                         await channel.send(msg)
                     except Exception as e:
                         logger.error(f"Error sending text to {msg.channel}: {e}")
+
+                    # Send sticker based on emotion
+                    sticker_path = self._pick_sticker(emotion)
+                    if sticker_path:
+                        sticker_msg = OutboundMessage(
+                            channel=msg.channel,
+                            chat_id=msg.chat_id,
+                            content="",
+                            media=[sticker_path],
+                            reply_to=None,
+                            metadata=msg.metadata,
+                        )
+                        try:
+                            await channel.send(sticker_msg)
+                        except Exception as e:
+                            logger.error(f"Error sending sticker to {msg.channel}: {e}")
 
                     # Voice: dry run sends text preview, normal mode synthesizes
                     audio_path = None

@@ -71,6 +71,7 @@ include = [
     "nanobot/skills/**/*.sh",
     "nanobot/skills/**/*.txt",
     "nanobot/skills/**/*.wav",
+    "nanobot/skills/**/*.webp",
 ]
 
 [tool.hatch.build.targets.sdist]
