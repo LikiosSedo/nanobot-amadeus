@@ -240,6 +240,7 @@ class TTSConfig(BaseModel):
     qwen3_language: str = "Japanese"
     # Fish Audio S1 (cloud voice cloning)
     fish_api_key: str = ""
+    fish_api_base: str = ""     # Custom API base URL (for relay/proxy)
     fish_ref_audio: str = ""    # Reference audio path
     fish_ref_text: str = ""     # Reference audio transcript
     fish_model: str = "s1"      # s1 | speech-1.6

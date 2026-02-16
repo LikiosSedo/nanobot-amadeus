@@ -332,8 +332,10 @@ class FishAudioTTSProvider(TTSProvider):
         ref_audio: str = "",
         ref_text: str = "",
         model: str = "s1",
+        api_base: str = "",
     ):
         self.api_key = api_key
+        self.api_url = f"{api_base.rstrip('/')}/v1/tts" if api_base else self.API_URL
         self.ref_text = ref_text
         self.model = model
         self._ref_audio_bytes: bytes | None = None
@@ -369,7 +371,7 @@ class FishAudioTTSProvider(TTSProvider):
             body = ormsgpack.packb(payload)
             async with httpx.AsyncClient(timeout=60.0) as client:
                 r = await client.post(
-                    self.API_URL,
+                    self.api_url,
                     content=body,
                     headers={
                         "Authorization": f"Bearer {self.api_key}",
@@ -429,6 +431,7 @@ def create_tts_provider(config: Any) -> TTSProvider | None:
             ref_audio=config.fish_ref_audio,
             ref_text=config.fish_ref_text,
             model=config.fish_model,
+            api_base=config.fish_api_base,
         )
     else:
         logger.warning(f"Unknown TTS provider: {provider}")
