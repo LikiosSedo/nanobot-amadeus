@@ -1,7 +1,7 @@
 ---
 name: steins-gate
 description: Steins;Gate universe knowledge — story, characters, dialogues, and world line lore.
-metadata: {"nanobot":{"emoji":"🔬"}}
+metadata: {"nanobot":{"emoji":"🔬","stickers":"stickers/"}}
 ---
 
 # Steins;Gate Knowledge Base

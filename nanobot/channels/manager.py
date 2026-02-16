@@ -22,8 +22,6 @@ if TYPE_CHECKING:
     from nanobot.providers.tts import TTSProvider
     from nanobot.session.manager import SessionManager
 
-_STICKER_DIR = Path(__file__).resolve().parent.parent / "skills" / "steins-gate" / "stickers"
-
 _EMOTION_ALIASES: dict[str, str] = {
     "excited": "happy",
     "cheerful": "happy",
@@ -80,6 +78,7 @@ class ChannelManager:
         self._voice_buffer: dict[str, str] = {}
         self._voice_tasks: dict[str, asyncio.Task] = {}
         self._live2d: Live2DServer | None = None
+        self._sticker_dir: Path | None = self._find_sticker_dir()
 
         self._init_tts()
         self._init_channels()
@@ -101,22 +100,39 @@ class ChannelManager:
 
     _last_sticker: dict[str, str] = {}  # emotion -> last picked path
 
-    @classmethod
-    def _pick_sticker(cls, emotion: str) -> str | None:
+    def _find_sticker_dir(self) -> Path | None:
+        """Find the sticker directory from skill metadata."""
+        from nanobot.agent.skills import SkillsLoader
+
+        loader = SkillsLoader(self.config.workspace_path)
+        for skill in loader.list_skills(filter_unavailable=False):
+            meta = loader.get_skill_metadata(skill["name"]) or {}
+            nanobot_meta = loader._parse_nanobot_metadata(meta.get("metadata", ""))
+            sticker_rel = nanobot_meta.get("stickers")
+            if sticker_rel:
+                sticker_path = Path(skill["path"]).parent / sticker_rel
+                if sticker_path.is_dir():
+                    logger.info(f"Sticker dir: {sticker_path} (skill: {skill['name']})")
+                    return sticker_path
+        return None
+
+    def _pick_sticker(self, emotion: str) -> str | None:
         """Pick a random sticker for the given emotion, avoiding repeats."""
+        if not self._sticker_dir:
+            return None
         key = emotion.lower().strip()
         key = _EMOTION_ALIASES.get(key, key)
-        folder = _STICKER_DIR / key
+        folder = self._sticker_dir / key
         if not folder.is_dir():
             return None
         stickers = list(folder.glob("*.webp"))
         if not stickers:
             return None
-        last = cls._last_sticker.get(key)
+        last = self._last_sticker.get(key)
         if len(stickers) > 1 and last:
             stickers = [s for s in stickers if str(s) != last]
         pick = str(random.choice(stickers))
-        cls._last_sticker[key] = pick
+        self._last_sticker[key] = pick
         return pick
 
     @staticmethod
