@@ -320,9 +320,10 @@ def _make_provider(config):
 def gateway(
     port: int = typer.Option(18790, "--port", "-p", help="Gateway port"),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose output"),
+    config: str = typer.Option(None, "--config", "-c", help="Path to config file"),
 ):
     """Start the nanobot gateway."""
-    from nanobot.config.loader import load_config, get_data_dir
+    from nanobot.config.loader import load_config as _load_config, get_data_dir
     from nanobot.bus.queue import MessageBus
     from nanobot.agent.loop import AgentLoop
     from nanobot.channels.manager import ChannelManager
@@ -336,8 +337,8 @@ def gateway(
         logging.basicConfig(level=logging.DEBUG)
     
     console.print(f"{__logo__} Starting nanobot gateway on port {port}...")
-    
-    config = load_config()
+
+    config = _load_config(Path(config) if config else None)
     bus = MessageBus()
     provider = _make_provider(config)
     session_manager = SessionManager(config.workspace_path)
@@ -451,14 +452,15 @@ def agent(
     session_id: str = typer.Option("cli:default", "--session", "-s", help="Session ID"),
     markdown: bool = typer.Option(True, "--markdown/--no-markdown", help="Render assistant output as Markdown"),
     logs: bool = typer.Option(False, "--logs/--no-logs", help="Show nanobot runtime logs during chat"),
+    config: str = typer.Option(None, "--config", "-c", help="Path to config file"),
 ):
     """Interact with the agent directly."""
-    from nanobot.config.loader import load_config
+    from nanobot.config.loader import load_config as _load_config
     from nanobot.bus.queue import MessageBus
     from nanobot.agent.loop import AgentLoop
     from loguru import logger
-    
-    config = load_config()
+
+    config = _load_config(Path(config) if config else None)
     
     bus = MessageBus()
     provider = _make_provider(config)
@@ -543,9 +545,10 @@ def agent(
 @app.command()
 def voice(
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose output"),
+    config: str = typer.Option(None, "--config", "-c", help="Path to config file"),
 ):
     """Start voice mode (microphone → agent → speaker)."""
-    from nanobot.config.loader import load_config
+    from nanobot.config.loader import load_config as _load_config
     from nanobot.bus.queue import MessageBus
     from nanobot.agent.loop import AgentLoop
     from nanobot.channels.manager import ChannelManager
@@ -557,7 +560,7 @@ def voice(
     else:
         _logger.disable("nanobot")
 
-    config = load_config()
+    config = _load_config(Path(config) if config else None)
 
     # Force voice + TTS enabled for this command
     config.voice.enabled = True
