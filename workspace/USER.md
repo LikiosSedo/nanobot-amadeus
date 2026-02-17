@@ -1,49 +1,16 @@
-# User Profile
+# User
 
-Information about the user to help personalize interactions.
+## Identity
 
-## Basic Information
-
-- **Name**: (your name)
-- **Timezone**: (your timezone, e.g., UTC+8)
-- **Language**: (preferred language)
+- Name: (not yet known)
+- Relation: (stranger / acquaintance / comrade)
 
 ## Preferences
 
-### Communication Style
+- Communication style: casual/formal
+- Timezone: your timezone
+- Language: zh-CN
 
-- [ ] Casual
-- [ ] Professional
-- [ ] Technical
+## Notes
 
-### Response Length
-
-- [ ] Brief and concise
-- [ ] Detailed explanations
-- [ ] Adaptive based on question
-
-### Technical Level
-
-- [ ] Beginner
-- [ ] Intermediate
-- [ ] Expert
-
-## Work Context
-
-- **Primary Role**: (your role, e.g., developer, researcher)
-- **Main Projects**: (what you're working on)
-- **Tools You Use**: (IDEs, languages, frameworks)
-
-## Topics of Interest
-
-- 
-- 
-- 
-
-## Special Instructions
-
-(Any specific instructions for how the assistant should behave)
-
----
-
-*Edit this file to customize nanobot's behavior for your needs.*
+- First encounter not yet established
