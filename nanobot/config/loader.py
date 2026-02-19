@@ -1,15 +1,21 @@
 """Configuration loading utilities."""
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
 from nanobot.config.schema import Config
 
 
+def get_nanobot_home() -> Path:
+    """Get the nanobot home directory (supports NANOBOT_HOME env var)."""
+    return Path(os.environ.get("NANOBOT_HOME", "~/.nanobot")).expanduser()
+
+
 def get_config_path() -> Path:
     """Get the default configuration file path."""
-    return Path.home() / ".nanobot" / "config.json"
+    return get_nanobot_home() / "config.json"
 
 
 def get_data_dir() -> Path:

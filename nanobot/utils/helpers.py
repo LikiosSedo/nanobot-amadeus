@@ -1,5 +1,6 @@
 """Utility functions for nanobot."""
 
+import os
 from pathlib import Path
 from datetime import datetime
 
@@ -11,8 +12,9 @@ def ensure_dir(path: Path) -> Path:
 
 
 def get_data_path() -> Path:
-    """Get the nanobot data directory (~/.nanobot)."""
-    return ensure_dir(Path.home() / ".nanobot")
+    """Get the nanobot data directory (supports NANOBOT_HOME env var)."""
+    home = Path(os.environ.get("NANOBOT_HOME", "~/.nanobot")).expanduser()
+    return ensure_dir(home)
 
 
 def get_workspace_path(workspace: str | None = None) -> Path:
