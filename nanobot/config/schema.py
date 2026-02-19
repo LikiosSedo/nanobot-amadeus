@@ -244,6 +244,7 @@ class TTSConfig(BaseModel):
     fish_ref_audio: str = ""    # Reference audio path
     fish_ref_text: str = ""     # Reference audio transcript
     fish_model: str = "s1"      # s1 | speech-1.6
+    fish_proxy: str = ""        # HTTP/SOCKS5 proxy for Fish Audio API
 
 
 class VoiceConfig(BaseModel):

@@ -333,11 +333,13 @@ class FishAudioTTSProvider(TTSProvider):
         ref_text: str = "",
         model: str = "s1",
         api_base: str = "",
+        proxy: str = "",
     ):
         self.api_key = api_key
         self.api_url = f"{api_base.rstrip('/')}/v1/tts" if api_base else self.API_URL
         self.ref_text = ref_text
         self.model = model
+        self.proxy = proxy or None
         self._ref_audio_bytes: bytes | None = None
         if ref_audio:
             p = Path(ref_audio).expanduser()
@@ -369,7 +371,7 @@ class FishAudioTTSProvider(TTSProvider):
                 payload["references"] = [ref]
 
             body = ormsgpack.packb(payload)
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            async with httpx.AsyncClient(timeout=120.0, proxy=self.proxy) as client:
                 r = await client.post(
                     self.api_url,
                     content=body,
@@ -383,7 +385,7 @@ class FishAudioTTSProvider(TTSProvider):
                 output_path.write_bytes(r.content)
                 return output_path
         except Exception as e:
-            logger.error(f"Fish Audio TTS synthesis failed: {e}")
+            logger.error(f"Fish Audio TTS synthesis failed: {type(e).__name__}: {e}")
             return None
 
 
@@ -432,6 +434,7 @@ def create_tts_provider(config: Any) -> TTSProvider | None:
             ref_text=config.fish_ref_text,
             model=config.fish_model,
             api_base=config.fish_api_base,
+            proxy=config.fish_proxy,
         )
     else:
         logger.warning(f"Unknown TTS provider: {provider}")

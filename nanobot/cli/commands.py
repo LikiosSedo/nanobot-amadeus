@@ -400,14 +400,15 @@ def gateway(
     live2d_server = None
     if config.tts.enabled:
         from nanobot.live2d.server import Live2DServer
+        live2d_port = config.gateway.port + 1
         live2d_server = Live2DServer(
             model_dir=Path(__file__).parent.parent.parent / "live2d" / "kurisu",
             audio_dir=Path.home() / ".nanobot" / "media" / "tts",
             frontend_dir=Path(__file__).parent.parent.parent / "live2d",
-            port=18791,
+            port=live2d_port,
         )
         channels._live2d = live2d_server
-        console.print("[green]✓[/green] Live2D server on port 18791")
+        console.print(f"[green]✓[/green] Live2D server on port {live2d_port}")
 
     if channels.enabled_channels:
         console.print(f"[green]✓[/green] Channels enabled: {', '.join(channels.enabled_channels)}")
